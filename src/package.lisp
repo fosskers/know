@@ -33,18 +33,26 @@
   "Make some assertion about a Lisp expression."
   (let ((op   (car statement))
         (args (cdr statement)))
-    `(let* ((each (list ,@args))
-            (res  (apply #',op each)))
-       (when (not res)
+    `(handler-case (let* ((each (list ,@args))
+                          (res  (apply #',op each)))
+                     (when (not res)
+                       (format t "FAIL~%")
+                       (format t "expected: ~a~%" (quote ,statement))
+                       (format t "  actual: (not (~a ~{~a~^ ~}))~%" ',op each))
+                     res)
+       (error (c)
          (format t "FAIL~%")
          (format t "expected: ~a~%" (quote ,statement))
-         (format t "  actual: (not (~a ~{~a~^ ~}))~%" ',op each))
-       res)))
+         (format t "  actual: ~a~%" c)))))
 
 #+nil
 (is (= 4 (+ 2 2)))
 #+nil
 (is (= 5 (+ 2 2)))
+#+nil
+(is 1)
+#+nil
+(is (= 5 (/ 5 0)))
 
 (defmacro deftest (name &rest statements)
   "Define a set of unit tests."
