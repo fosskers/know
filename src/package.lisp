@@ -4,12 +4,6 @@
 
 (in-package :know)
 
-;; clojure.test
-;;
-;; (deftest count-test
-;;   (is (= 0 (transduce t/pass t/count [])))
-;;   (is (= 4 (transduce t/pass t/count [1 2 3 4]))))
-
 (defstruct assertion-failure
   "A normal assertion failed."
   (expected nil :type list)
@@ -20,6 +14,15 @@
   (expected nil :type list)
   condition)
 
+(defun function? (x)
+  "Does the given symbol reference a callable function?"
+  (or (functionp x)
+      (and (symbolp x)
+           (fboundp x)
+           (not (macro-function x))
+           (not (special-operator-p x)))))
+
+;; TODO: Allow it to match on specific conditions.
 (defmacro fails? (statement)
   "True if its inner expression signals a condition, `values' of NIL and the
 real result otherwise."
@@ -36,19 +39,28 @@ real result otherwise."
 #+nil
 (fails? (error "ah"))
 
-;; TODO: Isn't robust to `and` and `or`, or any other macro in the function position.
 (defmacro is (statement)
   "Make some assertion about a Lisp expression."
+  (when (not (listp statement))
+    (error "~a is not an s-expression" statement))
   (let ((op   (car statement))
         (args (cdr statement)))
-    (case op
-      (fails? `(multiple-value-bind (failed? res) ,statement
-                 (cond (failed? t)
-                       (t (values nil (make-assertion-failure :expected (quote ,statement) :results res))))))
+    (cond
+      ;; Special handling for our `fails?' macro.
+      ((eq 'fails? op)
+       `(multiple-value-bind (failed? res) ,statement
+          (cond (failed? t)
+                (t (values nil (make-assertion-failure :expected (quote ,statement) :results res))))))
+      ;; For ergonomics we want to be able to show the user what the arguments
+      ;; of their comparison actually evaluated to, but we can only do that if
+      ;; the operator is an actual function we can call after evaluating the
+      ;; arguments separately.
+      ((not (function? op)) (error "Macros are not allowed at the top-level of `is`."))
+      ;; A regular function.
       (t `(handler-case (let* ((each (list ,@args))
                                (res  (apply #',op each)))
                           (cond ((not res)
-                                 (values res (make-assertion-failure :expected (quote ,statement)
+                                 (values nil (make-assertion-failure :expected (quote ,statement)
                                                                      :results each)))
                                 (t res)))
             (error (c)
@@ -68,6 +80,8 @@ real result otherwise."
 (is (fails? (/ 5 0)))
 #+nil
 (is (fails? (/ 5 1)))
+#+nil
+(is (and (= 1 1)))
 
 (defmacro deftest (name &rest statements)
   "Define a set of unit tests."
@@ -79,7 +93,7 @@ real result otherwise."
          ,@statements))))
 
 #+nil
-(deftest foo
+(deftest foo 
     (is (= 5 (+ 2 2))))
 
 #+nil
