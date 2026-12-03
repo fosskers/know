@@ -17,7 +17,7 @@
 
 (defstruct condition-signaled
   "A condition was signaled during the execution of a test assertion."
-  (expected  nil :type list)
+  (expected nil :type list)
   condition)
 
 (defmacro fails? (statement)
@@ -42,10 +42,9 @@ real result otherwise."
   (let ((op   (car statement))
         (args (cdr statement)))
     (case op
-      (fails? `(let ((res ,statement))
-                 (cond ((not res)
-                        (values res (make-assertion-failure :expected (quote ,statement) :results res)))
-                       (t res))))
+      (fails? `(multiple-value-bind (failed? res) ,statement
+                 (cond (failed? t)
+                       (t (values nil (make-assertion-failure :expected (quote ,statement) :results res))))))
       (t `(handler-case (let* ((each (list ,@args))
                                (res  (apply #',op each)))
                           (cond ((not res)
