@@ -22,15 +22,26 @@
            (not (macro-function x))
            (not (special-operator-p x)))))
 
-;; TODO: Allow it to match on specific conditions.
-(defmacro fails? (statement)
+(defmacro fails? (statement &key on)
   "True if its inner expression signals a condition, `values' of NIL and the
-real result otherwise."
-  `(handler-case (let ((res ,statement))
-                   (values nil res))
-     (error (c)
-       (declare (ignore c))
-       t)))
+real result otherwise. With `:on' you can specify a specific condition to match
+against.
+
+(fails? (/ 5 0) :on division-by-zero)
+=> T"
+  (cond ((not (null on))
+         `(handler-case (let ((res ,statement))
+                          (values nil res))
+            (,on (c)
+              (declare (ignore c))
+              t)
+            (error (c)
+              (values nil c))))
+        (t `(handler-case (let ((res ,statement))
+                            (values nil res))
+              (error (c)
+                (declare (ignore c))
+                t)))))
 
 #+nil
 (fails? (/ 5 0))
@@ -38,6 +49,8 @@ real result otherwise."
 (fails? (/ 5 1))
 #+nil
 (fails? (error "ah"))
+#+nil
+(fails? (error "ah") :on division-by-zero)
 
 (defmacro is (statement)
   "Make some assertion about a Lisp expression."
@@ -93,7 +106,7 @@ real result otherwise."
          ,@statements))))
 
 #+nil
-(deftest foo 
+(deftest foo
     (is (= 5 (+ 2 2))))
 
 #+nil
