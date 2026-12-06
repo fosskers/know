@@ -10,6 +10,9 @@
   "All registered tests. Keyed on the name of the module (package) associated
   with the tests being registered.")
 
+#+nil
+*registered-tests*
+
 ;; --- Types --- ;;
 
 (defstruct assertion-failure
@@ -134,24 +137,25 @@ against.
 #+nil
 (is (and (= 1 1)))
 
-;; FIXME: 2026-12-04 With the amount of repetitive code being expanded to, this
-;; seems a bit wasteful.
 (defmacro deftest (name &rest statements)
   "Define a set of unit tests."
   (let ((name-str (symbol-name name)))
     `(progn
-       ;; TODO: 2026-12-06 Registering the function globally.
        (defun ,name ()
          (make-test-results
           :fname ,name-str
           :results (list ,@(loop :for statement :in statements
                                  :collect `(multiple-value-bind (passed? res) ,statement
                                              (cond (passed? (make-success :original (quote ,(cadr statement))))
-                                                   (t res))))))))))
+                                                   (t res)))))))
+       (let* ((pkg    (into-keyword (package-name *package*)))
+              (namekw (into-keyword ,name-str)))
+         (setf (getf (gethash pkg know::*registered-tests*) namekw) #',name)))))
 
 #+nil
 (deftest bar
-    (is (= 1 1)))
+    (is (= 1 1))
+  (is (= 2 2)))
 
 #+nil
 (bar)
