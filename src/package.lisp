@@ -170,14 +170,20 @@ against.
 #+nil
 (foo)
 
-;; (1) Add each test to a global registry when it is defined. It's a hashmap
-;; keyed on the name of this module and each entry holds a vector of function
-;; pointers. When a `(run-tests)` is called, it runs everything it has
-;; registered for the given module (the current one by default). Recompiling a
-;; `deftest' should detect if its already been registered and skip it if so.
+(defun run-tests (&rest packages)
+  "Runs all all tests associated with given package names and prints their
+results. If no package names are specified, uses the current package."
+  (let ((pkgs (or packages (list (into-keyword (package-name *package*))))))
+    (dolist (pkg pkgs)
+      (let ((tests (gethash pkg *registered-tests*)))
+        (loop :for (key fun) :on tests :by #'cddr
+              :do (let ((res (funcall fun)))
+                    (format t "--- ~a~%" (test-results-fname res))
+                    (dolist (test (test-results-results res))
+                      (etypecase test
+                        (success (format t "OK   : ~a~%" (success-original test)))
+                        (assertion-failure  (format t "FAIL : ~a~%" (assertion-failure-expected test)))
+                        (condition-signaled (format t "FAIL : ~a~%" (condition-signaled-expected test)))))))))))
 
-;; TODO: I need to be able to count the total number of `is' lines, as well as
-;; the number of failures detected.
-
-;; There is no point in ever rendering the `is' since it's the only assertion
-;; operator and thus "obvious".
+#+nil
+(run-tests)
