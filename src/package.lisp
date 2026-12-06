@@ -4,6 +4,14 @@
 
 (in-package :know)
 
+;; --- Globals --- ;;
+
+(defparameter *registered-tests* (make-hash-table)
+  "All registered tests. Keyed on the name of the module (package) associated
+  with the tests being registered.")
+
+;; --- Types --- ;;
+
 (defstruct assertion-failure
   "A normal assertion failed."
   (expected nil :type list)
@@ -14,6 +22,17 @@
   (expected nil :type list)
   condition)
 
+(defstruct success
+  "A successful test."
+  (original nil :type list))
+
+(defstruct test-results
+  "The collected results of all `is' statements under a `deftest'."
+  (fname ""    :type string)
+  (results nil :type list))
+
+;; --- Helpers --- ;;
+
 (defun function? (x)
   "Does the given symbol reference a callable function?"
   (or (functionp x)
@@ -21,6 +40,25 @@
            (fboundp x)
            (not (macro-function x))
            (not (special-operator-p x)))))
+
+(defun into-keyword (s)
+  "Turn anything stringy or symboly into a keyword."
+  (etypecase s
+    (keyword s)
+    (string (intern (string-upcase s) "KEYWORD"))
+    (symbol (intern (symbol-name s) "KEYWORD"))))
+
+(defun report (failure)
+  "Pretty-printing a failure case."
+  (etypecase failure
+    (assertion-failure
+     (format t "  expected: ~a~%" (assertion-failure-expected failure))
+     (format t "    actual: ~a~%" (assertion-failure-results failure)))
+    (condition-signaled
+     (format t "  expected: ~a~%" (condition-signaled-expected failure))
+     (format t " condition: ~a~%" (condition-signaled-condition failure)))))
+
+;; --- Macros --- ;;
 
 (defmacro fails? (statement &key on)
   "True if its inner expression signals a condition, `values' of NIL and the
@@ -96,19 +134,46 @@ against.
 #+nil
 (is (and (= 1 1)))
 
+;; FIXME: 2026-12-04 With the amount of repetitive code being expanded to, this
+;; seems a bit wasteful.
 (defmacro deftest (name &rest statements)
   "Define a set of unit tests."
-  `(progn
-     ;; TODO: length of trailing - based on length of function name.
-     (format t "--- ~a ----------~%" ,name)
-     (with-output-to-string (stream)
-       (let ((*standard-output* stream))
-         ,@statements))))
+  (let ((name-str (symbol-name name)))
+    `(progn
+       ;; TODO: 2026-12-06 Registering the function globally.
+       (defun ,name ()
+         (make-test-results
+          :fname ,name-str
+          :results (list ,@(loop :for statement :in statements
+                                 :collect `(multiple-value-bind (passed? res) ,statement
+                                             (cond (passed? (make-success :original (quote ,(cadr statement))))
+                                                   (t res))))))))))
+
+#+nil
+(deftest bar
+    (is (= 1 1)))
+
+#+nil
+(bar)
 
 #+nil
 (deftest foo
-    (is (= 5 (+ 2 2))))
+    (is (= 5 (+ 2 2)))
+  (is (= 1 2))
+  (is (= 1 1))
+  (is (= 1 (/ 5 0))))
 
 #+nil
-(multiple-value-bind (a b) (values 1)
-  (format t "~a ~a~%" a b))
+(foo)
+
+;; (1) Add each test to a global registry when it is defined. It's a hashmap
+;; keyed on the name of this module and each entry holds a vector of function
+;; pointers. When a `(run-tests)` is called, it runs everything it has
+;; registered for the given module (the current one by default). Recompiling a
+;; `deftest' should detect if its already been registered and skip it if so.
+
+;; TODO: I need to be able to count the total number of `is' lines, as well as
+;; the number of failures detected.
+
+;; There is no point in ever rendering the `is' since it's the only assertion
+;; operator and thus "obvious".
