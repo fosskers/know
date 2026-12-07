@@ -1,5 +1,9 @@
 (defpackage know
   (:use :cl)
+  ;; Functions
+  (:export #:run-tests)
+  ;; Macros
+  (:export #:deftest #:is #:fails?)
   (:documentation "Simple unit testing."))
 
 (in-package :know)
