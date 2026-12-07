@@ -54,12 +54,16 @@
 (defun report (failure)
   "Pretty-printing a failure case."
   (etypecase failure
-    (assertion-failure
-     (format t "  expected: ~a~%" (assertion-failure-expected failure))
-     (format t "    actual: ~a~%" (assertion-failure-results failure)))
     (condition-signaled
-     (format t "  expected: ~a~%" (condition-signaled-expected failure))
-     (format t " condition: ~a~%" (condition-signaled-condition failure)))))
+     (format t "original: ~a~%" (condition-signaled-expected failure))
+     (format t "  result: ~a~%" (condition-signaled-condition failure)))
+    (assertion-failure
+     (format t "original: ~a~%" (assertion-failure-expected failure))
+     (loop :for quoted :in (cdr (assertion-failure-expected failure))
+           :for calculated :in (assertion-failure-results failure)
+           :for i :from 0 :below (length (assertion-failure-results failure))
+           :do (format t "[~a] ~a~%" i quoted)
+               (format t "==> ~a~%" calculated)))))
 
 ;; --- Macros --- ;;
 
@@ -172,25 +176,39 @@ against.
 
 (defun run-tests (&rest packages)
   "Runs all all tests associated with given package names and prints their
-results. If no package names are specified, uses the current package."
+results. If no package names are specified, uses the current package. Yields T
+if everything passed, NIL otherwise."
   (let ((pkgs  (or packages (list (into-keyword (package-name *package*)))))
         (total  0)
-        (passed 0))
+        (passed 0)
+        (fails  '()))
     (dolist (pkg pkgs)
       (let ((tests (gethash pkg *registered-tests*)))
         (loop :for (key fun) :on tests :by #'cddr
-              :do (let ((res (funcall fun)))
-                    (format t "--- ~a::~a~%" pkg (test-results-fname res))
+              :do (let* ((res (funcall fun))
+                         (qualified-fname (format nil "~a::~a" pkg (test-results-fname res))))
+                    (format t "--- ~a~%" qualified-fname)
                     (dolist (test (test-results-results res))
                       (incf total)
                       (etypecase test
                         (success
                          (format t "  OK : ~a~%" (success-original test))
                          (incf passed))
-                        (assertion-failure  (format t "FAIL : ~a~%" (assertion-failure-expected test)))
-                        (condition-signaled (format t "FAIL : ~a~%" (condition-signaled-expected test)))))))))
+                        (assertion-failure
+                         (format t "FAIL : ~a~%" (assertion-failure-expected test))
+                         (push (cons qualified-fname test) fails))
+                        (condition-signaled
+                         (format t "FAIL : ~a~%" (condition-signaled-expected test))
+                         (push (cons qualified-fname test) fails))))))))
+    (when (not (null fails))
+      (format t "~%")
+      (format t "=== Failure Summary~%")
+      (dolist (fail fails)
+        (format t "--- ~a~%" (car fail))
+        (report (cdr fail))))
     (format t "~%")
-    (format t "Total: ~a | Passed: ~a | Failed: ~a~%" total passed (- total passed))))
+    (format t "Total: ~a | Passed: ~a | Failed: ~a~%" total passed (- total passed))
+    (null fails)))
 
 #+nil
 (run-tests)
