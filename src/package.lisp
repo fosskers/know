@@ -173,17 +173,24 @@ against.
 (defun run-tests (&rest packages)
   "Runs all all tests associated with given package names and prints their
 results. If no package names are specified, uses the current package."
-  (let ((pkgs (or packages (list (into-keyword (package-name *package*))))))
+  (let ((pkgs  (or packages (list (into-keyword (package-name *package*)))))
+        (total  0)
+        (passed 0))
     (dolist (pkg pkgs)
       (let ((tests (gethash pkg *registered-tests*)))
         (loop :for (key fun) :on tests :by #'cddr
               :do (let ((res (funcall fun)))
-                    (format t "--- ~a~%" (test-results-fname res))
+                    (format t "--- ~a::~a~%" pkg (test-results-fname res))
                     (dolist (test (test-results-results res))
+                      (incf total)
                       (etypecase test
-                        (success (format t "OK   : ~a~%" (success-original test)))
+                        (success
+                         (format t "  OK : ~a~%" (success-original test))
+                         (incf passed))
                         (assertion-failure  (format t "FAIL : ~a~%" (assertion-failure-expected test)))
-                        (condition-signaled (format t "FAIL : ~a~%" (condition-signaled-expected test)))))))))))
+                        (condition-signaled (format t "FAIL : ~a~%" (condition-signaled-expected test)))))))))
+    (format t "~%")
+    (format t "Total: ~a | Passed: ~a | Failed: ~a~%" total passed (- total passed))))
 
 #+nil
 (run-tests)
