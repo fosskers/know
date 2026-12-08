@@ -70,21 +70,21 @@
   "Pretty-printing a failure case."
   (etypecase failure
     (condition-signaled
-     (format t "original: ~a~%" (condition-signaled-expected failure))
+     (format t "original: ~s~%" (condition-signaled-expected failure))
      (format t "  result: ~a~%" (condition-signaled-condition failure)))
     (assertion-failure
-     (format t "original: ~a~%" (assertion-failure-expected failure))
+     (format t "original: ~s~%" (assertion-failure-expected failure))
      (loop :for quoted :in (cdr (assertion-failure-expected failure))
            :for calculated :in (assertion-failure-results failure)
            :for i :from 0 :below (length (assertion-failure-results failure))
-           :do (format t "[~a] ~a~%" i quoted)
-               (format t "==> ~a~%" calculated)))
+           :do (format t "[~a] ~s~%" i quoted)
+               (format t "==> ~s~%" calculated)))
     (non-condition
-     (format t "original: ~a~%" (non-condition-expected failure))
-     (format t "  result: ~a~%" (non-condition-results failure)))
+     (format t "original: ~s~%" (non-condition-expected failure))
+     (format t "  result: ~s~%" (non-condition-results failure)))
     (type-mismatch
-     (format t "original: ~a~%" (type-mismatch-expected failure))
-     (format t "  result: ~a~%" (type-mismatch-results failure))
+     (format t "original: ~s~%" (type-mismatch-expected failure))
+     (format t "  result: ~s~%" (type-mismatch-results failure))
      (format t "    type: ~a~%" (type-mismatch-type failure)))))
 
 ;; --- Macros --- ;;
@@ -221,6 +221,7 @@ against.
   (is (= 1 2))
   (is (= 1 1))
   (is (= 1 (/ 5 0)))
+  (is (equal "hello" "bye"))
   (is (evenp 5))
   (is (fails? (/ 5 1)))
   (is (type? string (+ 1 1))))
@@ -246,19 +247,19 @@ if everything passed, NIL otherwise."
                       (incf total)
                       (etypecase test
                         (success
-                         (format t "  OK : ~a~%" (success-original test))
+                         (format t "  OK : ~s~%" (success-original test))
                          (incf passed))
                         (assertion-failure
-                         (format t "FAIL : ~a~%" (assertion-failure-expected test))
+                         (format t "FAIL : ~s~%" (assertion-failure-expected test))
                          (push (cons qualified-fname test) fails))
                         (condition-signaled
-                         (format t "FAIL : ~a~%" (condition-signaled-expected test))
+                         (format t "FAIL : ~s~%" (condition-signaled-expected test))
                          (push (cons qualified-fname test) fails))
                         (non-condition
-                         (format t "FAIL : ~a~%" (non-condition-expected test))
+                         (format t "FAIL : ~s~%" (non-condition-expected test))
                          (push (cons qualified-fname test) fails))
                         (type-mismatch
-                         (format t "FAIL : ~a~%" (type-mismatch-expected test))
+                         (format t "FAIL : ~s~%" (type-mismatch-expected test))
                          (push (cons qualified-fname test) fails))))))))
     (when (not (null fails))
       (format t "~%")
