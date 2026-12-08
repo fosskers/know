@@ -20,7 +20,7 @@
 ;; --- Types --- ;;
 
 (defstruct assertion-failure
-  "A normal assertion failed."
+  "An ordinary assertion failed."
   (expected nil :type list)
   results)
 
@@ -28,6 +28,17 @@
   "A condition was signaled during the execution of a test assertion."
   (expected nil :type list)
   condition)
+
+(defstruct non-condition
+  "We expected a condition but didn't get one."
+  (expected nil :type list)
+  results)
+
+(defstruct type-mismatch
+  "Some expression did not evaluate to an expected type."
+  (expected nil :type list)
+  results
+  type)
 
 (defstruct success
   "A successful test."
@@ -67,9 +78,32 @@
            :for calculated :in (assertion-failure-results failure)
            :for i :from 0 :below (length (assertion-failure-results failure))
            :do (format t "[~a] ~a~%" i quoted)
-               (format t "==> ~a~%" calculated)))))
+               (format t "==> ~a~%" calculated)))
+    (non-condition
+     (format t "original: ~a~%" (non-condition-expected failure))
+     (format t "  result: ~a~%" (non-condition-results failure)))
+    (type-mismatch
+     (format t "original: ~a~%" (type-mismatch-expected failure))
+     (format t "  result: ~a~%" (type-mismatch-results failure))
+     (format t "    type: ~a~%" (type-mismatch-type failure)))))
 
 ;; --- Macros --- ;;
+
+(defmacro type? (type statement)
+  "True if a given statement evaluates to an expected type. `values' of NIL,
+the real result, and its type otherwise.
+
+(type? float (+ 1 1.0))
+=> T"
+  `(let ((res ,statement))
+     (typecase res
+       (,type t)
+       (t (values nil res (type-of res))))))
+
+#+nil
+(type? float (+ 1 1.0))
+#+nil
+(type? string (+ 1 1.0))
 
 (defmacro fails? (statement &key on)
   "True if its inner expression signals a condition, `values' of NIL and the
@@ -112,7 +146,16 @@ against.
       ((eq 'fails? op)
        `(multiple-value-bind (failed? res) ,statement
           (cond (failed? t)
-                (t (values nil (make-assertion-failure :expected (quote ,statement) :results res))))))
+                (t (values nil (make-non-condition :expected (quote ,statement) :results res))))))
+      ;; Special handling for our `type?' macro.
+      ((eq 'type? op)
+       `(handler-case (multiple-value-bind (passed? res type) ,statement
+                        (cond (passed? t)
+                              (t (values nil (make-type-mismatch :expected (quote ,statement)
+                                                                 :results res
+                                                                 :type type)))))
+          (error (c)
+            (values nil (make-condition-signaled :expected (quote ,statement) :condition c)))))
       ;; For ergonomics we want to be able to show the user what the arguments
       ;; of their comparison actually evaluated to, but we can only do that if
       ;; the operator is an actual function we can call after evaluating the
@@ -144,6 +187,10 @@ against.
 (is (fails? (/ 5 1)))
 #+nil
 (is (and (= 1 1)))
+#+nil
+(is (evenp 4))
+#+nil
+(is (type? string (+ 1 1)))
 
 (defmacro deftest (name &rest statements)
   "Define a set of unit tests."
@@ -173,7 +220,10 @@ against.
     (is (= 5 (+ 2 2)))
   (is (= 1 2))
   (is (= 1 1))
-  (is (= 1 (/ 5 0))))
+  (is (= 1 (/ 5 0)))
+  (is (evenp 5))
+  (is (fails? (/ 5 1)))
+  (is (type? string (+ 1 1))))
 
 #+nil
 (foo)
@@ -203,16 +253,29 @@ if everything passed, NIL otherwise."
                          (push (cons qualified-fname test) fails))
                         (condition-signaled
                          (format t "FAIL : ~a~%" (condition-signaled-expected test))
+                         (push (cons qualified-fname test) fails))
+                        (non-condition
+                         (format t "FAIL : ~a~%" (non-condition-expected test))
+                         (push (cons qualified-fname test) fails))
+                        (type-mismatch
+                         (format t "FAIL : ~a~%" (type-mismatch-expected test))
                          (push (cons qualified-fname test) fails))))))))
     (when (not (null fails))
       (format t "~%")
       (format t "=== Failure Summary~%")
       (dolist (fail fails)
-        (format t "--- ~a~%" (car fail))
-        (report (cdr fail))))
-    (format t "~%")
+        (etypecase (cdr fail)
+          (assertion-failure  (format t "--- ~a (Assertion Failure)~%"  (car fail)))
+          (condition-signaled (format t "--- ~a (Condition Signaled)~%" (car fail)))
+          (non-condition      (format t "--- ~a (Unexpected Success)~%" (car fail)))
+          (type-mismatch      (format t "--- ~a (Type Mismatch)~%"      (car fail))))
+        (report (cdr fail))
+        (format t "~%")))
     (format t "Total: ~a | Passed: ~a | Failed: ~a~%" total passed (- total passed))
     (null fails)))
 
 #+nil
 (run-tests)
+
+;; TODO: 2026-12-07 Doesn't display results correctly when `let` is used around an `is`.
+;; TODO: 2026-12-07 Unit tests for this lib itself, using itself.
