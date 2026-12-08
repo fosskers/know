@@ -3,7 +3,7 @@
   ;; Functions
   (:export #:run-tests)
   ;; Macros
-  (:export #:deftest #:is #:fails?)
+  (:export #:deftest #:is #:fails? #:type?)
   (:documentation "Simple unit testing."))
 
 (in-package :know)
