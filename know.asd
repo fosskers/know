@@ -6,4 +6,11 @@
   :depends-on ()
   :serial t
   :components ((:module "src" :components ((:file "package"))))
-  :description "Simple unit testing.")
+  :description "Simple unit testing."
+  :in-order-to ((test-op (test-op :know/tests))))
+
+(defsystem "know/tests"
+  :depends-on (:know)
+  :components ((:module "tests" :components ((:file "tests"))))
+  :description "Test system for know"
+  :perform (test-op (op c) (symbol-call :know :run-tests :know/tests)))

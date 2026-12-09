@@ -142,6 +142,9 @@ against.
   (let ((op   (car statement))
         (args (cdr statement)))
     (cond
+      ;; BUG: 2026-12-09 This special detection fails if there is a `not' in
+      ;; front of the main operator.
+      ;;
       ;; Special handling for our `fails?' macro.
       ((eq 'fails? op)
        `(multiple-value-bind (failed? res) ,statement
@@ -192,28 +195,32 @@ against.
 #+nil
 (is (type? string (+ 1 1)))
 
-(defmacro deftest (name &rest statements)
+(defmacro deftest (name doc-or-test &rest statements)
   "Define a set of unit tests."
   (let ((name-str (symbol-name name)))
-    `(progn
-       (defun ,name ()
-         (let ((results '()))
-           ,@(loop :for statement :in statements
-                   :collect (cond ((and (listp statement)
-                                        (or (eq 'let (car statement))
-                                            (eq 'let* (car statement))))
-                                   `(,(car statement) ,(cadr statement)
-                                     ,@(loop :for sub :in (cddr statement)
-                                             :collect `(multiple-value-bind (passed? res) ,sub
-                                                         (cond (passed? (push (make-success :original (quote ,(cadr sub))) results))
-                                                               (t (push res results)))))))
-                                  (t `(multiple-value-bind (passed? res) ,statement
-                                        (cond (passed? (push (make-success :original (quote ,(cadr statement))) results))
-                                              (t (push res results)))))))
-           (make-test-results :fname ,name-str :results results)))
-       (let* ((pkg    (into-keyword (package-name *package*)))
-              (namekw (into-keyword ,name-str)))
-         (setf (getf (gethash pkg know::*registered-tests*) namekw) #',name)))))
+    (multiple-value-bind (docstring statements)
+        (cond ((stringp doc-or-test) (values doc-or-test statements))
+              (t (values "" (cons doc-or-test statements))))
+      `(progn
+         (defun ,name ()
+           ,docstring
+           (let ((results '()))
+             ,@(loop :for statement :in statements
+                     :collect (cond ((and (listp statement)
+                                          (or (eq 'let (car statement))
+                                              (eq 'let* (car statement))))
+                                     `(,(car statement) ,(cadr statement)
+                                       ,@(loop :for sub :in (cddr statement)
+                                               :collect `(multiple-value-bind (passed? res) ,sub
+                                                           (cond (passed? (push (make-success :original (quote ,(cadr sub))) results))
+                                                                 (t (push res results)))))))
+                                    (t `(multiple-value-bind (passed? res) ,statement
+                                          (cond (passed? (push (make-success :original (quote ,(cadr statement))) results))
+                                                (t (push res results)))))))
+             (make-test-results :fname ,name-str :results results)))
+         (let* ((pkg    (into-keyword (package-name *package*)))
+                (namekw (into-keyword ,name-str)))
+           (setf (getf (gethash pkg know::*registered-tests*) namekw) #',name))))))
 
 #+nil
 (deftest baz
@@ -247,7 +254,13 @@ if everything passed, NIL otherwise."
         (fails  '()))
     (dolist (pkg pkgs)
       (let ((tests (gethash pkg *registered-tests*)))
-        (loop :for (key fun) :on tests :by #'cddr
+        ;; NOTE: 2026-12-09 `deftest` registers its internal function within the
+        ;; global registry in reverse order; this is simply a side-effect of how
+        ;; `getf` works with plists. To restore the original testing order, we
+        ;; reverse the whole list after fetching it, then be careful about the
+        ;; order of the fun and key, as it's as if we are now iterating through
+        ;; the plist backwards.
+        (loop :for (fun key) :on (reverse tests) :by #'cddr
               :do (let* ((res (funcall fun))
                          (qualified-fname (format nil "~a::~a" pkg (test-results-fname res))))
                     (format t "--- ~a~%" qualified-fname)
@@ -285,5 +298,3 @@ if everything passed, NIL otherwise."
 
 #+nil
 (run-tests)
-
-;; TODO: 2026-12-07 Unit tests for this lib itself, using itself.
