@@ -197,23 +197,31 @@ against.
   (let ((name-str (symbol-name name)))
     `(progn
        (defun ,name ()
-         (make-test-results
-          :fname ,name-str
-          :results (list ,@(loop :for statement :in statements
-                                 :collect `(multiple-value-bind (passed? res) ,statement
-                                             (cond (passed? (make-success :original (quote ,(cadr statement))))
-                                                   (t res)))))))
+         (let ((results '()))
+           ,@(loop :for statement :in statements
+                   :collect (cond ((and (listp statement)
+                                        (or (eq 'let (car statement))
+                                            (eq 'let* (car statement))))
+                                   `(,(car statement) ,(cadr statement)
+                                     ,@(loop :for sub :in (cddr statement)
+                                             :collect `(multiple-value-bind (passed? res) ,sub
+                                                         (cond (passed? (push (make-success :original (quote ,(cadr sub))) results))
+                                                               (t (push res results)))))))
+                                  (t `(multiple-value-bind (passed? res) ,statement
+                                        (cond (passed? (push (make-success :original (quote ,(cadr statement))) results))
+                                              (t (push res results)))))))
+           (make-test-results :fname ,name-str :results results)))
        (let* ((pkg    (into-keyword (package-name *package*)))
               (namekw (into-keyword ,name-str)))
          (setf (getf (gethash pkg know::*registered-tests*) namekw) #',name)))))
 
 #+nil
-(deftest bar
-    (is (= 1 1))
-  (is (= 2 2)))
-
-#+nil
-(bar)
+(deftest baz
+    (let ((thing (+ 2 2))
+          (thong (+ 3 3)))
+      (is (evenp thing))
+      (is (= thong 6)))
+  (is (= 1 1)))
 
 #+nil
 (deftest foo
@@ -278,5 +286,4 @@ if everything passed, NIL otherwise."
 #+nil
 (run-tests)
 
-;; TODO: 2026-12-07 Doesn't display results correctly when `let` is used around an `is`.
 ;; TODO: 2026-12-07 Unit tests for this lib itself, using itself.
