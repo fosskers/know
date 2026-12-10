@@ -129,10 +129,6 @@ against.
 #+nil
 (fails? (/ 5 0))
 #+nil
-(fails? (/ 5 1))
-#+nil
-(fails? (error "ah"))
-#+nil
 (fails? (error "ah") :on division-by-zero)
 
 (defmacro is (statement)
@@ -142,15 +138,17 @@ against.
   (let ((op   (car statement))
         (args (cdr statement)))
     (cond
-      ;; BUG: 2026-12-09 This special detection fails if there is a `not' in
-      ;; front of the main operator.
+      ;; NOTE: 2026-12-11 This special detection of my macros fails if there is
+      ;; a `not' in front of the main operator, but in that case it falls to the
+      ;; catch-all branch at the bottom, and still behaves reasonably with
+      ;; respect to condition handling, etc.
       ;;
-      ;; Special handling for our `fails?' macro.
+      ;; Special handling for my `fails?' macro.
       ((eq 'fails? op)
        `(multiple-value-bind (failed? res) ,statement
           (cond (failed? t)
                 (t (values nil (make-non-condition :expected (quote ,statement) :results res))))))
-      ;; Special handling for our `type?' macro.
+      ;; Special handling for my `type?' macro.
       ((eq 'type? op)
        `(handler-case (multiple-value-bind (passed? res type) ,statement
                         (cond (passed? t)
@@ -174,27 +172,6 @@ against.
             (error (c)
               (values nil (make-condition-signaled :expected (quote ,statement) :condition c))))))))
 
-;; (format t "  actual: (not (~a ~{~a~^ ~}))~%" ',op each)
-
-#+nil
-(is (= 4 (+ 2 2)))
-#+nil
-(is (= 5 (+ 2 2)))
-#+nil
-(is 1)
-#+nil
-(is (= 1 (/ 5 0)))
-#+nil
-(is (fails? (/ 5 0)))
-#+nil
-(is (fails? (/ 5 1)))
-#+nil
-(is (and (= 1 1)))
-#+nil
-(is (evenp 4))
-#+nil
-(is (type? string (+ 1 1)))
-
 (defmacro deftest (name doc-or-test &rest statements)
   "Define a set of unit tests."
   (let ((name-str (symbol-name name)))
@@ -217,32 +194,10 @@ against.
                                     (t `(multiple-value-bind (passed? res) ,statement
                                           (cond (passed? (push (make-success :original (quote ,(cadr statement))) results))
                                                 (t (push res results)))))))
-             (make-test-results :fname ,name-str :results results)))
+             (make-test-results :fname ,name-str :results (reverse results))))
          (let* ((pkg    (into-keyword (package-name *package*)))
                 (namekw (into-keyword ,name-str)))
            (setf (getf (gethash pkg know::*registered-tests*) namekw) #',name))))))
-
-#+nil
-(deftest baz
-    (let ((thing (+ 2 2))
-          (thong (+ 3 3)))
-      (is (evenp thing))
-      (is (= thong 6)))
-  (is (= 1 1)))
-
-#+nil
-(deftest foo
-    (is (= 5 (+ 2 2)))
-  (is (= 1 2))
-  (is (= 1 1))
-  (is (= 1 (/ 5 0)))
-  (is (equal "hello" "bye"))
-  (is (evenp 5))
-  (is (fails? (/ 5 1)))
-  (is (type? string (+ 1 1))))
-
-#+nil
-(foo)
 
 (defun run-tests (&rest packages)
   "Runs all all tests associated with given package names and prints their
