@@ -42,7 +42,7 @@ called in a standalone fashion as well for light Lisp interactivity.
 All assertions must be wrapped in an ~is~ call. You can specify any boolean
 expression.
 
-#+begin_src lisp
+#+begin_src lisp :exports both
 (in-package :know)
 (is (= 1 1))
 #+end_src
@@ -50,7 +50,9 @@ expression.
 #+RESULTS:
 : T
 
-#+begin_src lisp
+The comparison is not limited to two arguments.
+
+#+begin_src lisp :exports both
 (in-package :know)
 (is (= 1 2 3))
 #+end_src
@@ -58,13 +60,11 @@ expression.
 #+RESULTS:
 : NIL
 
-Note that the comparison is not limited to two arguments.
-
 *** fails?
 
 Assert that some code signals a Condition.
 
-#+begin_src lisp
+#+begin_src lisp :exports both
 (in-package :know)
 (is (fails? (/ 5 0)))
 #+end_src
@@ -74,7 +74,7 @@ Assert that some code signals a Condition.
 
 You can provide the expected condition via ~:on~:
 
-#+begin_src lisp
+#+begin_src lisp :exports both
 (in-package :know)
 (fails? (/ 5 0) :on division-by-zero)
 #+end_src
@@ -86,7 +86,7 @@ You can provide the expected condition via ~:on~:
 
 Assert that an expression evaluated to a certain type.
 
-#+begin_src lisp
+#+begin_src lisp :exports both
 (in-package :know)
 (is (type? string (string-upcase "hello")))
 #+end_src
@@ -104,8 +104,9 @@ be called via ~(run-tests)~.
 High-level test results are first printed, followed by verbose comparison
 failures at the bottom.
 
-#+begin_src lisp :results output
+#+begin_src lisp :results output :exports both
 (in-package :know)
+
 (deftest my-tests
   "This is a docstring."
   (is (= 1 1))
@@ -157,7 +158,7 @@ Total: 5 | Passed: 1 | Failed: 4
 
 ** vend
 
-The project management tool [[https://github.com/fosskers/vend][vend]] can detect usage of =know= and will exit with 1
+The project management tool [[https://github.com/fosskers/vend][vend]] can detect usage of =know= and will exit with ~1~
 if any tests should fail. This is [[https://github.com/marketplace/actions/common-lisp-testing][useful for CI]].
 
 ** asdf
