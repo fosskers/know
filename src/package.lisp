@@ -240,7 +240,7 @@ if everything passed, NIL otherwise."
     (when (not (null fails))
       (format t "~%")
       (format t "=== Failure Summary~%")
-      (dolist (fail fails)
+      (dolist (fail (reverse fails))
         (etypecase (cdr fail)
           (assertion-failure  (format t "--- ~a (Assertion Failure)~%"  (car fail)))
           (condition-signaled (format t "--- ~a (Condition Signaled)~%" (car fail)))
