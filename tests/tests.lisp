@@ -23,9 +23,14 @@
   (is (type? string (string-upcase "hello")))
   (is (not (type? string 1.0))))
 
-(deftest let-nesting
-  "`is' can be detected even when nested under a `let'."
+(deftest nesting
+  "`is' can be detected even when nested under other forms like `let'."
   (let ((foo (+ 1 1)))
     (is (= foo 2))
-    (is (evenp foo))))
+    (is (evenp foo)))
+  (multiple-value-bind (a b) (values 1 2)
+    (is (= 1 a))
+    (is (= 2 b))))
 
+#+nil
+(run-tests)

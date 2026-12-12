@@ -191,6 +191,15 @@ against.
                                                :collect `(multiple-value-bind (passed? res) ,sub
                                                            (cond (passed? (push (make-success :original (quote ,(cadr sub))) results))
                                                                  (t (push res results)))))))
+                                    ((and (listp statement)
+                                          (eq 'multiple-value-bind (car statement)))
+                                     `(,(nth 0 statement)
+                                       ,(nth 1 statement)
+                                       ,(nth 2 statement)
+                                       ,@(loop :for sub :in (cdddr statement)
+                                               :collect `(multiple-value-bind (passed? res) ,sub
+                                                           (cond (passed? (push (make-success :original (quote ,(cadr sub))) results))
+                                                                 (t (push res results)))))))
                                     (t `(multiple-value-bind (passed? res) ,statement
                                           (cond (passed? (push (make-success :original (quote ,(cadr statement))) results))
                                                 (t (push res results)))))))
